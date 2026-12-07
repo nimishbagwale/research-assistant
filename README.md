@@ -14,9 +14,9 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 
 - **Planner** — breaks query into subtasks
 - **Router** — decides which agent handles each subtask  
-- **Researcher** — searches web via DuckDuckGo + Tavily fallback + Google scrape
+- **Researcher** — searches web via DuckDuckGo + Tavily fallback + Google scrape, and renders JavaScript-heavy pages through a headless Selenium browser
 - **Analyzer** — reasoning over findings
-- **Tool Agent** — calculator, code sandbox, live currency, datetime
+- **Tool Agent** — calculator, code sandbox, live currency, datetime, headless browser
 - **Summarizer** — compiles structured markdown report
 - **Critic** — reviews quality, sends back for revision if needed
 
@@ -30,6 +30,8 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 | Agent Graph | LangGraph |
 | Backend | FastAPI + Uvicorn |
 | Web Search | DuckDuckGo + Tavily + Google scrape fallback |
+| Browser Automation | Selenium (headless Chrome, optional remote WebDriver) |
+| Testing | pytest + Flask fixture server |
 | Frontend | React + Vite |
 | Deployment | Render (backend) + Vercel (frontend) |
 
@@ -43,6 +45,8 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 - User-isolated session history (localStorage based)
 - Deep and Quick research modes
 - 3-tier web search fallback (DDGS → Tavily → Google)
+- JavaScript-rendered page reading with headless Selenium: explicit waits, cookie-banner dismissal, driver reuse and recycling
+- SSRF protection on agent-supplied URLs (private, loopback and link-local addresses are blocked)
 - Light/Dark theme toggle
 
 ---
@@ -58,6 +62,12 @@ pip install -r requirements.txt
 LLM_PROVIDER=ollama        # or groq
 GROQ_API_KEY=your_key      # if using groq
 TAVILY_KEY=your_key
+
+# Optional: headless browser for JavaScript-heavy pages
+USE_SELENIUM=true
+CHROME_BIN=/path/to/chrome            # if Chrome is not auto-detected
+SELENIUM_REMOTE_URL=http://host:4444  # use a remote Selenium Grid instead of local Chrome
+SELENIUM_TIMEOUT=12                   # page load timeout in seconds
 
 python server.py
 ```
@@ -75,9 +85,21 @@ npm run dev
 
 ---
 
+## 🧪 Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest -rs
+```
+
+Unit tests cover content extraction and URL validation. Integration tests start a small Flask fixture server that serves a JavaScript-rendered page, a static page and a cookie-consent page, then check that plain `requests` sees only the empty shell while the Selenium renderer returns the full content. They run against a local Chrome and are skipped automatically when none is available.
+
+---
+
 ## 🌐 Deployment
 
-- **Backend** — Render (free tier) with cron-job.org keep-alive ping every 14 min
+- **Backend** — Render (free tier) with cron-job.org keep-alive ping every 14 min. The browser renderer is off by default there because headless Chrome does not fit in 512 MB; set `USE_SELENIUM=true` with `SELENIUM_REMOTE_URL` to point it at a remote Selenium Grid
 - **Frontend** — Vercel (free tier) with SPA routing via vercel.json
 
 ---
@@ -89,7 +111,8 @@ npm run dev
 │   ├── agents/          # Planner, Router, Researcher, Analyzer, Critic, etc.
 │   ├── graph/           # LangGraph state machine builder
 │   ├── memory/          # Session management
-│   ├── tools/           # LLM, web search, calculator, code sandbox, currency
+│   ├── tools/           # LLM, web search, headless browser, calculator, code sandbox, currency
+│   ├── tests/           # pytest suite + Flask fixture server
 │   ├── server.py        # FastAPI app
 │   ├── main.py          # Graph runner + SSE streamer
 │   └── state.py         # AgentState TypedDict
@@ -106,4 +129,4 @@ npm run dev
 ## 👤 Author
 
 **Nimish Bagwale** — B.Tech CS (2027) | AI/ML & SDE  
-[GitHub](https://github.com/nimishbagwale) • [LinkedIn](https://linkedin.com/in/your-profile)
+[GitHub](https://github.com/nimishbagwale) • [LinkedIn](https://linkedin.com/in/nimish-bagwale-554676286)
