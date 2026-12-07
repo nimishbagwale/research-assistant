@@ -2,6 +2,7 @@ from tools.calculator import calculate
 from tools.code_sandbox import run_sandboxed
 from tools.live_data import get_exchange_rate
 from tools.datetime_tool import get_datetime
+from tools.webSurfing import browse_page
 
 TOOLS = {
     "calculator": {
@@ -19,6 +20,10 @@ TOOLS = {
     "datetime": {
         "fn": get_datetime,
         "description": 'Get the current date/time, optionally offset by days. Args: {"days_offset": 0}',
+    },
+    "browse": {
+        "fn": browse_page,
+        "description": 'Open one URL in a headless browser and return its title, readable text and links. Use for JavaScript-heavy pages. Args: {"url": "https://..."}',
     },
 }
 

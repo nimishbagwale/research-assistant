@@ -3,17 +3,51 @@ import requests
 from bs4 import BeautifulSoup
 
 
-def fetch_page(url: str, max_chars: int = 3000) -> str:
+MIN_STATIC_CHARS = 300
+
+
+def _clean_html(html: str, max_chars: int) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "nav", "footer", "header"]):
+        tag.decompose()
+    return soup.get_text(separator=" ", strip=True)[:max_chars]
+
+
+def _browser():
     try:
-        headers = {"User-Agent": "Mozilla/5.0"}
-        res = requests.get(url, headers=headers, timeout=5)
-        soup = BeautifulSoup(res.text, "html.parser")
-        for tag in soup(["script", "style", "nav", "footer", "header"]):
-            tag.decompose()
-        text = soup.get_text(separator=" ", strip=True)
-        return text[:max_chars]
+        from tools import browser
+    except ImportError:
+        return None
+    return browser if browser.ENABLED else None
+
+
+def fetch_page(url: str, max_chars: int = 3000) -> str:
+    text, error = "", None
+    try:
+        res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=5)
+        text = _clean_html(res.text, max_chars)
     except Exception as e:
-        return f"Could not fetch page: {e}"
+        error = e
+    if len(text) < MIN_STATIC_CHARS:
+        browser = _browser()
+        if browser:
+            page = browser.fetch(url, max_chars)
+            if page.ok:
+                return page.text
+    if text:
+        return text
+    return f"Could not fetch page: {error or 'empty response'}"
+
+
+def browse_page(url: str, max_chars: int = 3000) -> str:
+    browser = _browser()
+    if browser is None:
+        return fetch_page(url, max_chars)
+    page = browser.fetch(url, max_chars)
+    if not page.ok:
+        return f"Could not load page: {page.error or 'no readable content'}"
+    links = "\n".join(page.links[:5])
+    return f"Title: {page.title}\nURL: {page.url}\nContent: {page.text}\nLinks:\n{links}"
 
 
 def _format_ddgs(results, max_results):
