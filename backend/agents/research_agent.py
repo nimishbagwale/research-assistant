@@ -1,6 +1,7 @@
 from state import AgentState
 from tools.llm import generate
 from tools.webSurfing import search_web
+from tools.papers import search_papers_text, should_search_papers
 from settings import BASE_MODEL
 import json
 import re  # FIX: for safe code-fence stripping
@@ -67,8 +68,15 @@ def research(state: AgentState):
     else:
         queries = [goal]
 
-    print("Searching-Web |", end=" ", flush=True)
     all_results = []
+    paper_block = ""
+    if should_search_papers(task, original_query, goal):
+        print("Searching-Papers |", end=" ", flush=True)
+        paper_block = search_papers_text(goal, 3)
+        if paper_block:
+            all_results.append(paper_block)
+
+    print("Searching-Web |", end=" ", flush=True)
     for q in queries:
         result = search_web(q, 3)
         # Accept result as long as it's not a total provider exhaustion
@@ -94,11 +102,21 @@ def research(state: AgentState):
             "clearly say the information may be outdated, and list no sources."
         )
 
+    paper_note = ""
+    if paper_block:
+        paper_note = (
+            "Some results are scholarly papers (with Authors, Published and Abstract lines). "
+            "Use a paper only if it directly supports the current task, mention its first author and year "
+            "when you use it, and do not overstate what an abstract proves. "
+            "For papers, list the URL line under Sources, not the PDF line.\n\n"
+        )
+
     prompt = f"""{context}
 
 Search results for current task:
 {raw_results}
 
+{paper_note}
 Current task: {goal}
 Original user question: {original_query}
 

@@ -14,7 +14,7 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 
 - **Planner** — breaks query into subtasks
 - **Router** — decides which agent handles each subtask  
-- **Researcher** — searches web via DuckDuckGo + Tavily fallback + Google scrape, and renders JavaScript-heavy pages through a headless Selenium browser
+- **Researcher** — searches web via DuckDuckGo + Tavily fallback + Google scrape, pulls scholarly papers (PubMed, Semantic Scholar, OpenAlex, arXiv) when the planner marks a task as needing evidence, and renders JavaScript-heavy pages through a headless Selenium browser
 - **Analyzer** — reasoning over findings
 - **Tool Agent** — calculator, code sandbox, live currency, datetime, headless browser
 - **Summarizer** — compiles structured markdown report
@@ -30,6 +30,7 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 | Agent Graph | LangGraph |
 | Backend | FastAPI + Uvicorn |
 | Web Search | DuckDuckGo + Tavily + Google scrape fallback |
+| Research Papers | PubMed (NCBI E-utilities), Semantic Scholar, OpenAlex, arXiv |
 | Browser Automation | Selenium (headless Chrome, optional remote WebDriver) |
 | Testing | pytest + Flask fixture server |
 | Frontend | React + Vite |
@@ -45,6 +46,8 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 - User-isolated session history (localStorage based)
 - Deep and Quick research modes
 - 3-tier web search fallback (DDGS → Tavily → Google)
+- Planner-driven paper search: tasks needing scientific evidence also pull papers, cited with author and year; casual and general questions skip it
+- Rate-limit aware API clients: per-source throttling, retry with backoff, and a 24h result cache
 - JavaScript-rendered page reading with headless Selenium: explicit waits, cookie-banner dismissal, driver reuse and recycling
 - SSRF protection on agent-supplied URLs (private, loopback and link-local addresses are blocked)
 - Light/Dark theme toggle
@@ -62,6 +65,12 @@ pip install -r requirements.txt
 LLM_PROVIDER=ollama        # or groq
 GROQ_API_KEY=your_key      # if using groq
 TAVILY_KEY=your_key
+
+# Optional: paper search keys (all work without a key, but with lower limits)
+SEMANTIC_SCHOLAR=your_key
+OPEN_ALEX_KEY=your_key     # OpenAlex is skipped when this is not set
+NCBI_API_KEY=your_key      # PubMed: 10 requests/sec with a key, 3 without
+PAPER_SEARCH=true          # set to false to turn paper search off
 
 # Optional: headless browser for JavaScript-heavy pages
 USE_SELENIUM=true
@@ -94,6 +103,12 @@ pytest -rs
 ```
 
 Unit tests cover content extraction and URL validation. Integration tests start a small Flask fixture server that serves a JavaScript-rendered page, a static page and a cookie-consent page, then check that plain `requests` sees only the empty shell while the Selenium renderer returns the full content. They run against a local Chrome and are skipped automatically when none is available.
+
+---
+
+## 📚 Data sources
+
+Paper metadata and abstracts come from [PubMed](https://pubmed.ncbi.nlm.nih.gov/) (NCBI E-utilities; see the [NCBI disclaimer and copyright notice](https://www.ncbi.nlm.nih.gov/About/disclaimer.html)), [Semantic Scholar](https://www.semanticscholar.org/), [OpenAlex](https://openalex.org/) and [arXiv](https://arxiv.org/). Thank you to arXiv for use of its open access interoperability.
 
 ---
 

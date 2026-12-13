@@ -4,6 +4,26 @@ from bs4 import BeautifulSoup
 
 
 MIN_STATIC_CHARS = 300
+BLOCKED_MESSAGE = "Could not fetch page: blocked by a bot check"
+BLOCK_MARKERS = (
+    "checking your browser",
+    "recaptcha",
+    "just a moment",
+    "verify you are human",
+    "are you a robot",
+    "enable javascript and cookies",
+    "attention required",
+    "unusual traffic",
+    "access denied",
+)
+BLOCK_PAGE_MAX_CHARS = 1500
+
+
+def _looks_blocked(text: str) -> bool:
+    if not text or len(text) > BLOCK_PAGE_MAX_CHARS:
+        return False
+    lowered = text.lower()
+    return any(marker in lowered for marker in BLOCK_MARKERS)
 
 
 def _clean_html(html: str, max_chars: int) -> str:
@@ -28,11 +48,13 @@ def fetch_page(url: str, max_chars: int = 3000) -> str:
         text = _clean_html(res.text, max_chars)
     except Exception as e:
         error = e
+    if _looks_blocked(text):
+        return BLOCKED_MESSAGE
     if len(text) < MIN_STATIC_CHARS:
         browser = _browser()
         if browser:
             page = browser.fetch(url, max_chars)
-            if page.ok:
+            if page.ok and not _looks_blocked(page.text):
                 return page.text
     if text:
         return text
@@ -46,6 +68,8 @@ def browse_page(url: str, max_chars: int = 3000) -> str:
     page = browser.fetch(url, max_chars)
     if not page.ok:
         return f"Could not load page: {page.error or 'no readable content'}"
+    if _looks_blocked(page.text):
+        return BLOCKED_MESSAGE
     links = "\n".join(page.links[:5])
     return f"Title: {page.title}\nURL: {page.url}\nContent: {page.text}\nLinks:\n{links}"
 
@@ -56,12 +80,14 @@ def _format_ddgs(results, max_results):
         url = r.get('href', '')
         snippet = r.get('body', '')
         page_content = fetch_page(url)
-        formatted.append(
+        entry = (
             f"Title: {r.get('title', '')}\n"
             f"URL: {url}\n"
-            f"Snippet: {snippet}\n"
-            f"Full content: {page_content}"
+            f"Snippet: {snippet}"
         )
+        if not page_content.startswith("Could not fetch page"):
+            entry += f"\nFull content: {page_content}"
+        formatted.append(entry)
     for r in results[2:max_results]:
         formatted.append(
             f"Title: {r.get('title', '')}\n"

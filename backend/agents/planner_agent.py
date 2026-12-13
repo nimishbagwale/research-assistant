@@ -24,6 +24,7 @@ Each subtask is a JSON object with:
 - id: task number
 - goal: one clear sentence — what to find or do
 - type: "chat" | "web_search" | "analytical" | "summarize" | "doubt" | "self_ask" | "tool_use"
+- needs_papers: true | false (only on "web_search" tasks). true when the goal asks for scientific, medical, technical or academic evidence: effects, causes, mechanisms, methods, comparisons of approaches, or the state of the art. false for news, prices, products, how-to guides, definitions, opinions, finance, and anything casual.
 
 Type rules:
 - "chat"       → casual conversation (greetings, small talk, opinions, identity questions like "who are you", "what can you do", "who made you"). Return ONLY one task of this type, no others.
@@ -41,6 +42,7 @@ Rules:
 - If query asks for a list, steps, recommendation, comparison, or how-to → ALWAYS use web_search, never doubt
 - If query needs math/code/currency/date → use tool_use, not web_search
 - Never use more than 2 web_search tasks
+- Set needs_papers on every web_search task. Use true only when published research would genuinely improve the answer
 - analytical tasks must come AFTER web_search tasks
 - Prescribed mode: {mode_instruction}
 
@@ -62,21 +64,34 @@ User: "hey what's up"
 
 User: "latest trends in generative AI"
 [
-  {{"id": 1, "goal": "Find the most recent developments and trends in generative AI 2025-2026", "type": "web_search"}},
+  {{"id": 1, "goal": "Find the most recent developments and trends in generative AI 2025-2026", "type": "web_search", "needs_papers": false}},
   {{"id": 2, "goal": "Analyse which generative AI trends are most impactful and why", "type": "analytical"}},
   {{"id": 3, "goal": "Summarise findings into a clear answer covering the key generative AI trends", "type": "summarize"}}
 ]
 
 User: "in ten steps how to build a RAG project to get hired"
 [
-  {{"id": 1, "goal": "Find how to build a Retrieval-Augmented Generation (RAG) project: architecture, components, best practices 2025", "type": "web_search"}},
-  {{"id": 2, "goal": "Find what RAG project features and skills employers look for in AI/ML job applications", "type": "web_search"}},
+  {{"id": 1, "goal": "Find how to build a Retrieval-Augmented Generation (RAG) project: architecture, components, best practices 2025", "type": "web_search", "needs_papers": false}},
+  {{"id": 2, "goal": "Find what RAG project features and skills employers look for in AI/ML job applications", "type": "web_search", "needs_papers": false}},
   {{"id": 3, "goal": "Summarise findings into a ten-step guide for building an impressive RAG project that helps get hired at top tech companies", "type": "summarize"}}
+]
+
+User: "what are the effects of intermittent fasting on metabolism"
+[
+  {{"id": 1, "goal": "Find scientific evidence on the effects of intermittent fasting on metabolism and metabolic health", "type": "web_search", "needs_papers": true}},
+  {{"id": 2, "goal": "Summarise the evidence on how intermittent fasting affects metabolism, noting how strong the evidence is", "type": "summarize"}}
+]
+
+User: "recent papers on retrieval augmented generation and how they differ"
+[
+  {{"id": 1, "goal": "Find recent research papers on retrieval augmented generation and their main approaches", "type": "web_search", "needs_papers": true}},
+  {{"id": 2, "goal": "Analyse how the approaches in these papers differ", "type": "analytical"}},
+  {{"id": 3, "goal": "Summarise the papers and their differences in a clear comparison", "type": "summarize"}}
 ]
 
 User: "give me 3 good laptops for gaming in 2026"
 [
-  {{"id": 1, "goal": "Find the best gaming laptops to buy in 2026 with specs and prices", "type": "web_search"}},
+  {{"id": 1, "goal": "Find the best gaming laptops to buy in 2026 with specs and prices", "type": "web_search", "needs_papers": false}},
   {{"id": 2, "goal": "Summarise the top 3 gaming laptop recommendations with key specs and reasons", "type": "summarize"}}
 ]
 
