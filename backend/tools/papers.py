@@ -4,10 +4,12 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 import requests
 
 S2_URL = "https://api.semanticscholar.org/graph/v1/paper/search"
+S2_PAPER_URL = "https://api.semanticscholar.org/graph/v1/paper/"
 S2_FIELDS = "title,year,venue,abstract,citationCount,openAccessPdf,externalIds,url,authors,tldr"
 OPENALEX_URL = "https://api.openalex.org/works"
 OPENALEX_SELECT = (
@@ -26,7 +28,7 @@ RETRYABLE = (429, 500, 502, 503, 504)
 CACHE_TTL = 24 * 3600
 CACHE_MAX = 256
 ABSTRACT_CHARS = 700
-MAX_AUTHORS = 4
+MAX_AUTHORS = 6
 
 BIOMEDICAL_PATTERN = re.compile(
     r"\b(health|medical|medicine|disease|diseases|cancer|tumou?rs?|diabetes|diabetic|obesity|metabolism|metabolic|"
@@ -131,6 +133,7 @@ class Paper:
     pdf_url: str = ""
     doi: str = ""
     arxiv_id: str = ""
+    author_count: int = 0
 
     @property
     def identifiers(self):
@@ -186,6 +189,7 @@ def _from_semantic_scholar(item):
         source="semantic_scholar",
         title=(item.get("title") or "").strip(),
         authors=[a.get("name", "") for a in item.get("authors") or []][:MAX_AUTHORS],
+        author_count=len(item.get("authors") or []),
         year=item.get("year"),
         venue=item.get("venue") or "",
         abstract=(item.get("abstract") or "").strip(),
@@ -213,13 +217,13 @@ def _from_openalex(item):
     location = item.get("best_oa_location") or {}
     pdf_url = location.get("pdf_url") or (item.get("open_access") or {}).get("oa_url") or ""
     source = ((item.get("primary_location") or {}).get("source") or {}).get("display_name") or ""
-    authors = [
-        (a.get("author") or {}).get("display_name", "") for a in item.get("authorships") or []
-    ][:MAX_AUTHORS]
+    all_authors = [(a.get("author") or {}).get("display_name", "") for a in item.get("authorships") or []]
+    authors = all_authors[:MAX_AUTHORS]
     return Paper(
         source="openalex",
         title=(item.get("title") or "").strip(),
         authors=authors,
+        author_count=len(all_authors),
         year=item.get("publication_year"),
         venue=source,
         abstract=_rebuild_abstract(item.get("abstract_inverted_index")),
@@ -234,10 +238,12 @@ def _from_arxiv(entry):
     abs_url = entry.findtext("a:id", "", ARXIV_NS).strip()
     arxiv_id = abs_url.rsplit("/abs/", 1)[-1]
     published = entry.findtext("a:published", "", ARXIV_NS)
+    all_authors = [a.findtext("a:name", "", ARXIV_NS) for a in entry.findall("a:author", ARXIV_NS)]
     return Paper(
         source="arxiv",
         title=" ".join(entry.findtext("a:title", "", ARXIV_NS).split()),
-        authors=[a.findtext("a:name", "", ARXIV_NS) for a in entry.findall("a:author", ARXIV_NS)][:MAX_AUTHORS],
+        authors=all_authors[:MAX_AUTHORS],
+        author_count=len(all_authors),
         year=int(published[:4]) if published[:4].isdigit() else None,
         venue="arXiv",
         abstract=" ".join(entry.findtext("a:summary", "", ARXIV_NS).split()),
@@ -278,6 +284,7 @@ def _from_pubmed(article):
         source="pubmed",
         title=_node_text(body.find("ArticleTitle")),
         authors=authors[:MAX_AUTHORS],
+        author_count=len(authors),
         year=int(year) if year.isdigit() else None,
         venue=_node_text(body.find("Journal/Title")),
         abstract=" ".join(abstract),
@@ -410,6 +417,33 @@ def search_papers(query, limit=5):
     if papers:
         _cache_put(cache_key, papers)
     return papers
+
+
+def merge_papers(existing, incoming):
+    return _merge(existing, incoming)
+
+
+def get_paper(identifier):
+    key = _env("SEMANTIC_SCHOLAR")
+    headers = {"x-api-key": key} if key else None
+    url = S2_PAPER_URL + quote(identifier, safe=":/")
+    response = _request(url, {"fields": S2_FIELDS}, _S2_THROTTLE, headers)
+    if response is None:
+        return None
+    paper = _from_semantic_scholar(_json(response))
+    return paper if paper.title else None
+
+
+def get_arxiv_paper(arxiv_id):
+    response = _request(ARXIV_URL, {"id_list": arxiv_id, "max_results": 1}, _ARXIV_THROTTLE)
+    if response is None:
+        return None
+    try:
+        root = ET.fromstring(response.text)
+    except ET.ParseError:
+        return None
+    entries = [p for p in map(_from_arxiv, root.findall("a:entry", ARXIV_NS)) if p.title]
+    return entries[0] if entries else None
 
 
 def format_papers(papers):

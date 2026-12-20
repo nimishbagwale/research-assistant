@@ -14,9 +14,11 @@ from memory.memory_manager import (
     store_episode,
 )
 from settings import BASE_MODEL
+from scholar.api import router as scholar_router
 
 app = FastAPI(title="Agentic Research Assistant API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(scholar_router)
 
 
 class QueryRequest(BaseModel):

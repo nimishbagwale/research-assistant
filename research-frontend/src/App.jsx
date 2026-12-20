@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import AnswerView from './ResultViews.jsx';  // FIX: new UI
-import { Sparkles, Plus, History, Trash2, Settings, Sun, Moon, X, Globe2, ChevronDown, ArrowUp, Activity, Check, Circle, ChevronRight, Clock3, Cpu, AlertCircle, ExternalLink } from 'lucide-react';
+import ModePicker from './scholar/ModePicker.jsx';
+import ToolTiles from './scholar/ToolTiles.jsx';
+import ScholarPanel from './scholar/ScholarPanel.jsx';
+import ScholarResult, { ScholarLoading } from './scholar/ScholarResult.jsx';
+import { DEFAULT_MODE, defaultOptions, getMode, payloadFor } from './scholar/modes.js';
+import { runScholarTool, sourcesFromPapers } from './scholar/scholarApi.js';
+import { Sparkles, Plus, History, Trash2, Settings, Sun, Moon, X, Globe2, ArrowUp, Activity, Check, Circle, ChevronRight, Clock3, Cpu, AlertCircle, ExternalLink } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'https://research-assistant-api-1cvk.onrender.com';
 
@@ -49,6 +55,9 @@ export default function App() {
   const [sources, setSources] = useState([]);
   const [stepsState, setStepsState] = useState(STEP_ORDER.reduce((acc, id) => ({ ...acc, [id]: 'pending' }), {}));
   const [historySearch, setHistorySearch] = useState('');
+  const [modeId, setModeId] = useState(DEFAULT_MODE);
+  const [settings, setSettings] = useState(defaultOptions);
+  const inputRef = useRef(null);
 
   const lastDoneRef = useRef(-1);
 
@@ -162,6 +171,8 @@ export default function App() {
     event.preventDefault();
     if (!input.trim() || running) return;
     const query = input.trim();
+    const mode = getMode(modeId);
+    if (mode.scholar) { void submitScholar(query, mode); return; }
     setInput('');
     setRunning(true);
     setError(null);
@@ -219,7 +230,8 @@ export default function App() {
         if (result.done) break;
       }
 
-      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: s.title === 'New Research' ? query.slice(0, 44) : s.title, status: 'Completed', messages: [...s.messages, userMessage, { ...placeholder, text: finalText, isStreaming: false }] } : s));
+      // FIX: the user message is already in s.messages, so it is no longer appended a second time
+      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: s.title === 'New Research' ? query.slice(0, 44) : s.title, status: 'Completed', messages: [...s.messages, { ...placeholder, text: finalText, isStreaming: false }] } : s));
     } catch {
       try {
         const response = await apiRequest('/chat', { method: 'POST', body: JSON.stringify({ query, session_id: sessionId, mode: 'deep', user_id: getUserId() }) });
@@ -230,7 +242,8 @@ export default function App() {
         setMessages(prev => prev.map(m => m.id === agentId ? { ...m, text: finalText, isStreaming: false } : m));
         const parsedSources = extractSources(finalText);
         if (parsedSources.length) setSources(parsedSources);
-        setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: s.title === 'New Research' ? query.slice(0, 44) : s.title, status: 'Completed', messages: [...s.messages, userMessage, { ...placeholder, text: finalText, isStreaming: false }] } : s));
+        // FIX: same duplicate user message fix as above
+        setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: s.title === 'New Research' ? query.slice(0, 44) : s.title, status: 'Completed', messages: [...s.messages, { ...placeholder, text: finalText, isStreaming: false }] } : s));
       } catch (submitError) {
         const message = submitError instanceof Error ? submitError.message : 'Research could not be completed';
         setError(message);
@@ -239,6 +252,60 @@ export default function App() {
     } finally {
       setRunning(false);
     }
+  }
+
+  async function submitScholar(query, mode, overrides = {}, label = query, fromComposer = true) {
+    if (running) return;
+    if (fromComposer) setInput('');
+    setRunning(true);
+    setError(null);
+    setSources([]);
+    const merged = { ...settings, ...overrides };
+
+    let sessionId = activeId;
+    const userMessage = { id: `u-${Date.now()}`, sender: 'user', text: label, time: timeLabel() };
+    if (!sessionId) {
+      try {
+        const response = await apiRequest('/session/new', { method: 'POST', body: JSON.stringify({ user_id: getUserId() }) });
+        sessionId = (await response.json()).session_id;
+      } catch { sessionId = `local-${Date.now()}`; }
+      const session = { id: sessionId, title: label.slice(0, 44), date: new Date().toLocaleDateString(), status: 'In Progress', messages: [userMessage] };
+      setSessions(prev => [session, ...prev]);
+      setActiveId(sessionId);
+    } else {
+      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, status: 'In Progress', title: s.title === 'New Research' ? label.slice(0, 44) : s.title, messages: [...s.messages, userMessage] } : s));
+    }
+
+    const agentId = `a-${Date.now()}`;
+    const placeholder = { id: agentId, sender: 'agent', text: '', time: timeLabel(), scholarPending: mode.id };
+    setMessages(prev => [...prev, userMessage, placeholder]);
+
+    try {
+      const data = await runScholarTool(payloadFor(mode, query, merged, sessionId, getUserId()));
+      const finished = { ...placeholder, scholarPending: null, text: data.markdown, scholar: data, scholarInput: query, scholarMode: mode.id };
+      setMessages(prev => prev.map(m => m.id === agentId ? finished : m));
+      setSources(sourcesFromPapers(data.papers));
+      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, status: 'Completed', messages: [...s.messages, finished] } : s));
+    } catch (scholarError) {
+      const message = scholarError instanceof Error ? scholarError.message : 'That did not work. Please try again.';
+      setError(message);
+      if (fromComposer) setInput(query);
+      setMessages(prev => prev.map(m => m.id === agentId ? { ...m, scholarPending: null, text: message, isError: true } : m));
+      setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, status: 'Completed' } : s));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function retryScholar(message, overrides) {
+    const mode = getMode(message.scholarMode);
+    const label = `${message.scholarInput.slice(0, 120)} (${overrides.level} level)`;
+    return submitScholar(message.scholarInput, mode, overrides, label, false);
+  }
+
+  function pickTool(id) {
+    setModeId(id);
+    inputRef.current?.focus();
   }
 
   function handleKeyDown(event) {
@@ -275,6 +342,7 @@ export default function App() {
               <div className="eyebrow"><span className="eyebrow-line" /> Agentic research workspace</div>
               <h1>{messages.length ? currentSession?.title ?? 'Your research' : <>So what do you wanna talk about .. ?</>}</h1>
               <p>{messages.length ? 'Ask a follow-up question to keep building your research.' : 'Ask me anything — from the latest news to in-depth research, comparisons, analysis, or just general questions.'}</p>
+              {!messages.length && <ToolTiles onPick={pickTool} />}
             </div>
             <div className="messages-scroll">
               <div className="messages">
@@ -285,6 +353,10 @@ export default function App() {
                       <div className="message-meta">{message.sender === 'user' ? 'You' : 'Research Desk'} <span>{message.time}</span></div>
                       {message.isError ? (
                         <div className="message-error">{message.text}</div>
+                      ) : message.scholarPending ? (
+                        <ScholarLoading modeId={message.scholarPending} />
+                      ) : message.scholar ? (
+                        <ScholarResult data={message.scholar} busy={running} onLevel={(level) => void retryScholar(message, { level })} />
                       ) : message.sender === 'agent' && message.isReport ? (
                         <ReportContent text={message.text} isStreaming={message.isStreaming} />
                       ) : (
@@ -298,9 +370,9 @@ export default function App() {
             <div className="composer-wrap">
               <form className="composer" onSubmit={(event) => void submit(event)}>
                 <div className="composer-toolbar">
-                  <button type="button" className="mode-picker"><Globe2 size={16} /> Web research <ChevronDown size={14} /></button>
+                  <ModePicker modeId={modeId} onMode={setModeId} settings={settings} onSettings={(patch) => setSettings(prev => ({ ...prev, ...patch }))} disabled={running} />
                 </div>
-                <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder="What would you like to understand?" rows={1} />
+                <textarea ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} placeholder={getMode(modeId).placeholder} rows={1} />
                 <button className="send-button" disabled={!input.trim() || running} type="submit">{running ? <Activity size={19} /> : <ArrowUp size={20} />}</button>
               </form>
               <div className="composer-hint">Press Enter to research <span>•</span> Shift + Enter for a new line</div>
@@ -309,9 +381,10 @@ export default function App() {
 
           <aside className={`insight-panel ${panel !== 'none' ? 'panel-hidden' : ''}`}>
             <div className="panel-header">
-              <div><span className="panel-kicker"><Activity size={14} /> Live system</span><h2>Research pipeline</h2></div>
+              <div><span className="panel-kicker"><Activity size={14} /> Live system</span><h2>{getMode(modeId).scholar ? 'Research tool' : 'Research pipeline'}</h2></div>
               <span className={`running-pill ${running ? 'is-running' : ''}`}><span /> {running ? 'Working' : 'Standby'}</span>
             </div>
+            {getMode(modeId).scholar ? <ScholarPanel modeId={modeId} running={running} /> : (
             <div className="pipeline">
               {STEP_META.map((step, index) => {
                 const state = stepsState[step.id];
@@ -325,6 +398,7 @@ export default function App() {
                 );
               })}
             </div>
+            )}
             <div className="panel-divider" />
             <div className="sources-header">
               <strong>Sources{sources.length ? ` (${sources.length})` : ''}</strong>
