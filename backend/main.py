@@ -18,7 +18,11 @@ NODE_TO_STEP = {
 }
 
 
-def run(user_query: str, chat_history: list = None, mode: str = "deep") -> tuple[str, dict]:
+PAPER_CHOICES = ("auto", "always", "off")
+LANGUAGE_CHOICES = ("en", "hinglish")
+
+
+def run(user_query: str, chat_history: list = None, mode: str = "deep", papers: str = "auto", language: str = "en") -> tuple[str, dict]:
     if chat_history is None:
         chat_history = []
     graph = build_graph()
@@ -28,13 +32,15 @@ def run(user_query: str, chat_history: list = None, mode: str = "deep") -> tuple
         "awaiting_clarification": False, "critic_score": 0,
         "critic_retries": 0, "needs_revision": False,
         "chat_history": chat_history,
+        "papers": papers if papers in PAPER_CHOICES else "auto",
+        "language": language if language in LANGUAGE_CHOICES else "en",
     }
     final_state = graph.invoke(initial_state)
     print()
     return final_state.get("final_response", "No response generated."), final_state
 
 
-def run_stream(user_query: str, chat_history: list = None, mode: str = "deep"):
+def run_stream(user_query: str, chat_history: list = None, mode: str = "deep", papers: str = "auto", language: str = "en"):
     """
     Same pipeline, but yields a progress event the instant each LangGraph
     node actually finishes — no fake delays.
@@ -52,6 +58,8 @@ def run_stream(user_query: str, chat_history: list = None, mode: str = "deep"):
         "awaiting_clarification": False, "critic_score": 0,
         "critic_retries": 0, "needs_revision": False,
         "chat_history": chat_history,
+        "papers": papers if papers in PAPER_CHOICES else "auto",
+        "language": language if language in LANGUAGE_CHOICES else "en",
     }
 
     final_response = "No response generated."

@@ -25,6 +25,8 @@ class QueryRequest(BaseModel):
     query: str
     session_id: str = ""
     mode: str = "deep"
+    papers: str = "auto"
+    language: str = "en"
     user_id: Optional[str] = "anonymous"
 
 class NewSessionRequest(BaseModel):
@@ -53,7 +55,7 @@ def chat(req: QueryRequest):
     history = get_session_history(sid)
     # FIX: catch pipeline errors so the client gets a clean message instead of a 500
     try:
-        response, _ = run(req.query, history, mode=req.mode)
+        response, _ = run(req.query, history, mode=req.mode, papers=req.papers, language=req.language)
     except Exception as e:
         print(f"[/chat error] {e}")
         return {"response": "Something went wrong while researching. Please try again.", "session_id": sid}
@@ -69,7 +71,7 @@ def chat_stream(req: QueryRequest):
     def stream():
         final_text = ""
         try:
-            for event in run_stream(req.query, history, mode=req.mode):
+            for event in run_stream(req.query, history, mode=req.mode, papers=req.papers, language=req.language):
                 if event.get("event") == "final":
                     final_text = event.get("text", "")
                 yield json.dumps(event) + "\n"

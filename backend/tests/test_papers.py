@@ -402,3 +402,19 @@ def test_pubmed_without_key_uses_the_slower_throttle(fake_http):
 )
 def test_biomedical_query_detection(text, expected):
     assert papers.is_biomedical_query(text) is expected
+
+
+@pytest.mark.parametrize(
+    "task,preference,expected",
+    [
+        ({"needs_papers": False}, "always", True),
+        ({"needs_papers": True}, "off", False),
+        ({}, "off", False),
+        ({}, "always", True),
+        ({"needs_papers": True}, "auto", True),
+        ({"needs_papers": False}, "auto", False),
+        ({"needs_papers": True}, "unknown", True),
+    ],
+)
+def test_user_preference_overrides_the_planner(task, preference, expected):
+    assert papers.should_search_papers(task, "best stocks", "find stocks", preference) is expected

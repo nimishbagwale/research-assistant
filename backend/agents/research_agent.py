@@ -70,7 +70,7 @@ def research(state: AgentState):
 
     all_results = []
     paper_block = ""
-    if should_search_papers(task, original_query, goal):
+    if should_search_papers(task, original_query, goal, state.get("papers", "auto")):
         print("Searching-Papers |", end=" ", flush=True)
         paper_block = search_papers_text(goal, 3)
         if paper_block:

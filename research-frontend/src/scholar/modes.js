@@ -111,11 +111,16 @@ export const DEFAULT_MODE = 'web';
 
 export const getMode = (id) => MODES.find((mode) => mode.id === id) ?? MODES[0];
 
-export const defaultOptions = () => ({
-  level: 'undergrad',
-  style: 'apa',
-  counts: Object.fromEntries(MODES.filter((mode) => mode.count).map((mode) => [mode.id, mode.count.default])),
-});
+export function toolDefaults(preferences = {}) {
+  const size = Number(preferences.listSize) || 5;
+  return {
+    level: preferences.explainLevel ?? 'undergrad',
+    style: preferences.citationStyle ?? 'apa',
+    counts: Object.fromEntries(
+      MODES.filter((mode) => mode.count).map((mode) => [mode.id, Math.max(mode.count.min, Math.min(mode.count.max, size))]),
+    ),
+  };
+}
 
 export function payloadFor(mode, query, settings, sessionId, userId) {
   return {

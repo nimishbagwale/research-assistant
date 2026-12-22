@@ -11,4 +11,6 @@ class AgentState(TypedDict):
     critic_score: int
     critic_retries: int
     needs_revision: bool
-    chat_history: List[dict]   
+    chat_history: List[dict]
+    papers: str
+    language: str

@@ -4,6 +4,8 @@ from state import AgentState
 from tools.llm import generate
 from memory.memory_manager import format_history
 
+HINGLISH_RULE = "- Write the content in Hinglish (Hindi in Roman script mixed with English). Keep technical terms, names, numbers, URLs and the ## headings in English.\n"
+
 def build_context(results: list) -> str:
     if not results:
         return ""
@@ -82,6 +84,7 @@ def build_summarize_prompt(state: AgentState, fmt: str = "research") -> str:  # 
     context = build_context(state['results'])
     original_query = state.get('query', task.get('goal', ''))
     summarize_goal = task.get('goal', '')
+    language_rule = HINGLISH_RULE if state.get('language') == 'hinglish' else ''
 
     return f"""{context}
 
@@ -100,7 +103,7 @@ Rules:
 - Be specific: names, numbers, dates, prices.
 - Never call tools. Use only the research above.
 - Cite ONLY with full URLs in square brackets like [https://site.com/page]. Never use numbered citations like [1] or 【1】.  # FIX: stops 【1】 leaking into the UI
-
+{language_rule}
 Summarize goal: {summarize_goal}
 Original user query: {original_query}"""
 
@@ -116,6 +119,8 @@ def converse(state: AgentState):
 You were built as part of an Agentic Research Assistant project.
 Never mention your underlying model name (like Phi, LLaMA, etc.) — just say you are an AI research assistant.
 Keep replies concise, friendly, and on-topic."""
+    if state.get('language') == 'hinglish':
+        CHAT_SYSTEM += "\nReply in Hinglish (Hindi written in Roman script mixed with English), keeping technical terms in English."
 
     if context:
         prompt = f"{CHAT_SYSTEM}\n\n{history}\nPrevious task results:\n{context}\nCurrent task:\n{task.get('goal', '')}"

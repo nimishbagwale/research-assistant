@@ -33,7 +33,7 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 | Research Papers | PubMed (NCBI E-utilities), Semantic Scholar, OpenAlex, arXiv |
 | Browser Automation | Selenium (headless Chrome, optional remote WebDriver) |
 | Testing | pytest + Flask fixture server |
-| Frontend | React + Vite |
+| Frontend | React + Vite, GSAP for motion |
 | Deployment | Render (backend) + Vercel (frontend) |
 
 ---
@@ -51,7 +51,9 @@ User Query → Planner → Router → [Web Search / Analysis / Tools] → Summar
 - JavaScript-rendered page reading with headless Selenium: explicit waits, cookie-banner dismissal, driver reuse and recycling
 - SSRF protection on agent-supplied URLs (private, loopback and link-local addresses are blocked)
 - Five paper tools in the composer menu: novelty check, learning path, paper explainer (three levels), quiz with flashcards, and a related-work paragraph with an APA or IEEE reference list
-- Light/Dark theme toggle
+- Editorial design system: warm paper and ink palette, one signal color, Inter Tight type, hairline rules, numbered sections, a dark live-pipeline panel, GSAP motion, a custom cursor and an intro sequence
+- Command palette (Ctrl/⌘ K), keyboard shortcuts, and light, dark or system themes
+- A full Settings drawer where every option works and is saved in the browser
 
 ---
 
@@ -106,6 +108,22 @@ pytest -rs
 ```
 
 Unit tests cover content extraction and URL validation. Integration tests start a small Flask fixture server that serves a JavaScript-rendered page, a static page and a cookie-consent page, then check that plain `requests` sees only the empty shell while the Selenium renderer returns the full content. They run against a local Chrome and are skipped automatically when none is available.
+
+---
+
+## ⚙️ Settings
+
+All settings are saved in the browser and apply instantly.
+
+| Group | Options |
+|---|---|
+| Appearance | Theme (system, light, dark), accent color, text size, typeface, density, reading width, contrast |
+| Motion and effects | Animations (system, full, reduced), custom cursor, intro animation |
+| Research | Starting tool, web research depth, papers in answers (auto, always, off), answer language (English or Hinglish), default citation style, explanation level and list size |
+| Chat | Send key, stream progress, auto-scroll, timestamps, pipeline panel, confirm before deleting |
+| Your data | Export chats as Markdown or JSON, clear history, reset settings, storage used |
+
+The settings are defined once in `settings/schema.js`. The panel, the defaults and the validation are all generated from that file, so adding an option is a few lines.
 
 ---
 

@@ -83,7 +83,11 @@ def _as_bool(value):
     return None
 
 
-def should_search_papers(task, original_query="", goal=""):
+def should_search_papers(task, original_query="", goal="", preference="auto"):
+    if preference == "off":
+        return False
+    if preference == "always":
+        return True
     flag = _as_bool((task or {}).get("needs_papers"))
     if flag is not None:
         return flag
